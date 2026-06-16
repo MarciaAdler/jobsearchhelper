@@ -1,0 +1,11 @@
+.env
+node_modules/
+client/node_modules/
+server/node_modules/
+proxy/node_modules/
+server/data/
+*.db
+*.sqlite
+dist/
+client/dist/
+.DS_Store

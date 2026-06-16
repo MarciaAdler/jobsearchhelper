@@ -1,0 +1,15 @@
+{
+  "name": "jobsearchhelper",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently --names \"server,client,proxy\" --prefix-colors \"blue,green,magenta\" \"npm run dev:server\" \"npm run dev:client\" \"npm run dev:proxy\"",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "dev:proxy": "npm run dev --prefix proxy",
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client && npm install --prefix proxy"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
