@@ -8,7 +8,8 @@ An AI-powered career coaching app. Claude interviews the user about their backgr
 2. **Profile** — Claude synthesizes the conversation into a structured markdown skill file. Editable manually or by plain-language chat with Claude.
 3. **Job Match** — Paste any job description; Claude scores the fit (0–100), lists strengths and gaps, and gives a recommendation. Past evaluations are saved and clickable.
 4. **Address Gaps** — After an evaluation, chat with Claude about the identified gaps. Claude re-scores the match with the new context and offers to update your profile.
-5. **Admin Panel** — View user stats, deactivate/reactivate accounts.
+5. **Score Comparison** — After re-evaluation, a side-by-side breakdown shows the before/after scores, why the score changed, and which gaps were resolved vs. remaining.
+6. **Admin Panel** — View user stats, deactivate/reactivate accounts.
 
 ## How to Run
 
@@ -45,7 +46,8 @@ jobsearchhelper/
 ├── CLAUDE.md
 ├── docs/
 │   ├── 2026-06-16-initial-build.md
-│   └── 2026-06-16-updates.md
+│   ├── 2026-06-16-updates.md
+│   └── 2026-07-18-updates.md
 ├── proxy/                   # Claude CLI proxy (port 8080)
 │   ├── package.json
 │   └── index.js             # POST /v1/messages → spawns claude CLI
@@ -61,7 +63,7 @@ jobsearchhelper/
 │           ├── Dashboard.jsx
 │           ├── BackgroundChat.jsx   # expanding textarea, Enter to send
 │           ├── Profile.jsx          # view / manual edit / chat edit modes
-│           ├── JobMatch.jsx         # evaluation + gap chat + history
+│           ├── JobMatch.jsx         # evaluation + gap chat + comparison view + history
 │           └── AdminDashboard.jsx
 └── server/
     ├── index.js
@@ -78,7 +80,7 @@ jobsearchhelper/
     │   ├── jobMatch.js       # evaluate / history / gap-chat / gap-complete
     │   └── admin.js
     └── services/
-        └── claude.js         # all Claude API calls (7 functions)
+        └── claude.js         # all Claude API calls (8 functions)
 ```
 
 ## Environment Variables
@@ -128,4 +130,4 @@ PORT=5001
 - Talking points / cover letter generator after a strong match
 - Password reset flow
 - Profile version history / snapshots
-- Side-by-side comparison of multiple job evaluations
+- Compare multiple job evaluations against each other
