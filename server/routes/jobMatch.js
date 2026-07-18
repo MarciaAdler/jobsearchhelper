@@ -118,13 +118,15 @@ router.post('/:id/gap-complete', async (req, res) => {
 
   const originalAnalysis = JSON.parse(evaluation.match_analysis || '{}');
   const originalGaps = originalAnalysis.gaps || [];
+  const originalScore = typeof originalAnalysis.score === 'number' ? originalAnalysis.score : 0;
 
   try {
     const updatedAnalysis = await reEvaluateWithGaps(
       profile.synthesized_profile,
       evaluation.job_description,
       conversationHistory,
-      originalGaps
+      originalGaps,
+      originalScore
     );
 
     // Save the updated analysis back to this evaluation

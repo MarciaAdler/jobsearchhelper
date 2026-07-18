@@ -174,25 +174,62 @@ async function gapChatMessage(conversationHistory, gaps, jobDescription) {
   return response.content[0].text.trim();
 }
 
-async function reEvaluateWithGaps(synthesizedProfile, jobDescription, gapConversation, originalGaps) {
-  const transcript = gapConversation
-    .map(m => `${m.role === 'user' ? 'Candidate' : 'Coach'}: ${m.content}`)
-    .join('\n\n');
+const REEVAL_SYSTEM = `You are a career coach conducting a REVISED job match evaluation after a candidate has provided additional context about their experience.
+
+Context: The candidate was previously evaluated against a job description and received a score. They then answered targeted questions about their identified gaps. You must now produce an UPDATED evaluation that incorporates what they shared.
+
+Critical rules:
+- Treat the candidate's Q&A answers as SUPPLEMENTARY EVIDENCE that strengthens their profile.
+- The probing questions in the Q&A are what the coach asked — they are NOT evidence of weakness. Only the candidate's ANSWERS matter.
+- If the candidate demonstrated relevant experience (even informal, transferable, or partial), that gap is considered addressed and should NOT remain in the gaps list.
+- The updated score should be HIGHER than the original if gaps were addressed. Only keep the score the same or lower if the candidate's answers revealed they genuinely cannot fill a gap.
+- Do not re-penalize for gaps that were already counted in the original score and were not addressed in the Q&A.
+
+Respond with valid JSON in this exact format:
+{
+  "score": <number 0-100>,
+  "strengths": [<3-5 strengths, explicitly including any demonstrated in the Q&A>],
+  "gaps": [<only gaps that remain genuinely unaddressed — empty array if all were addressed>],
+  "recommendation": "<one of: 'Strong match — definitely apply', 'Good match — worth applying', 'Partial match — apply if interested', 'Weak match — consider carefully'>",
+  "summary": "<2-3 sentences summarizing the revised assessment and what the Q&A revealed>"
+}`;
+
+async function reEvaluateWithGaps(synthesizedProfile, jobDescription, gapConversation, originalGaps, originalScore) {
+  const TRIGGER = 'Please start by asking me about my first gap.';
+  const meaningful = gapConversation.filter(
+    m => !(m.role === 'user' && m.content === TRIGGER)
+  );
+
+  const qa = meaningful.map(m =>
+    m.role === 'assistant'
+      ? `COACH QUESTION: ${m.content}`
+      : `CANDIDATE ANSWER: ${m.content}`
+  ).join('\n\n');
+
+  const gapList = originalGaps.map((g, i) => `${i + 1}. ${g}`).join('\n');
+  const addressedCount = meaningful.filter(m => m.role === 'user').length;
 
   const response = await client.messages.create({
     model: MODEL,
     max_tokens: 1024,
-    system: JOB_MATCH_SYSTEM,
+    system: REEVAL_SYSTEM,
     messages: [{
       role: 'user',
-      content: `CANDIDATE PROFILE:\n${synthesizedProfile}\n\nADDITIONAL CONTEXT FROM GAP DISCUSSION:\n${transcript}\n\nJOB DESCRIPTION:\n${jobDescription}\n\nNote: The candidate has provided additional context about gaps (${originalGaps.join(', ')}). Factor this into your evaluation — the score should reflect any improvement from the new information.`,
+      content: `ORIGINAL SCORE: ${originalScore}\nGAPS ADDRESSED IN Q&A: ${addressedCount} of ${originalGaps.length}\n\nCANDIDATE PROFILE:\n${synthesizedProfile}\n\nJOB DESCRIPTION:\n${jobDescription}\n\nORIGINAL GAPS BEING ADDRESSED:\n${gapList}\n\nGAP Q&A (only CANDIDATE ANSWERs are new evidence — COACH QUESTIONs are just prompts):\n${qa}\n\nIMPORTANT: The new score MUST be >= ${originalScore}. Addressing gaps can only improve or maintain fit, never reduce it.`,
     }],
   });
 
   const text = response.content[0].text;
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) throw new Error('Could not parse re-evaluation from Claude');
-  return JSON.parse(jsonMatch[0]);
+  const result = JSON.parse(jsonMatch[0]);
+
+  // Hard floor: score can never go below the original regardless of Claude's output
+  if (typeof result.score === 'number' && result.score < originalScore) {
+    result.score = originalScore;
+  }
+
+  return result;
 }
 
 const APPEND_GAPS_SYSTEM = `You are updating a professional profile with new information a candidate shared while addressing job experience gaps.

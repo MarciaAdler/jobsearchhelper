@@ -14,6 +14,212 @@ function ScoreBadge({ score }) {
   );
 }
 
+function ScoreDelta({ original, updated }) {
+  const delta = updated - original;
+  if (delta === 0) return <span className="text-slate-500 text-sm">No change</span>;
+  const positive = delta > 0;
+  return (
+    <span className={`inline-flex items-center gap-1 text-sm font-semibold px-2 py-0.5 rounded-full ${
+      positive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+    }`}>
+      {positive ? '▲' : '▼'} {positive ? '+' : ''}{delta} pts
+    </span>
+  );
+}
+
+// Rough word-overlap check to decide if an original gap is still present in the updated list
+function isGapResolved(originalGap, updatedGaps) {
+  if (!updatedGaps || updatedGaps.length === 0) return true;
+  const stopWords = new Set(['a','an','the','and','or','in','of','to','for','with','is','are','was','were','have','has','that','this','they','their','your','you','not','but','be','can','will','do','at','on','as','it','its','by','from','any','no']);
+  const words = str => str.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').filter(w => w.length > 2 && !stopWords.has(w));
+  const origWords = new Set(words(originalGap));
+  return !updatedGaps.some(ug => {
+    const ugWords = words(ug);
+    const overlap = ugWords.filter(w => origWords.has(w)).length;
+    return overlap / Math.max(origWords.size, 1) > 0.3;
+  });
+}
+
+function ComparisonView({ original, updated, onProfileChoice, profileUpdateLoading, showProfilePrompt, profileUpdated }) {
+  const delta = updated.score - original.score;
+  const originalGaps = original.gaps || [];
+  const updatedGaps = updated.gaps || [];
+
+  // Classify each original gap as resolved or remaining
+  const gapStatus = originalGaps.map(g => ({
+    text: g,
+    resolved: isGapResolved(g, updatedGaps),
+  }));
+  const resolvedCount = gapStatus.filter(g => g.resolved).length;
+  const remainingCount = gapStatus.length - resolvedCount;
+
+  return (
+    <div className="space-y-4">
+      {/* Score breakdown banner */}
+      <div className="card border-brand-200 bg-gradient-to-br from-brand-50 to-slate-50 space-y-5">
+        <div>
+          <h2 className="font-semibold text-slate-800 text-lg">Updated Score Breakdown</h2>
+          <p className="text-sm text-slate-500 mt-0.5">Based on your responses to the gap questions</p>
+        </div>
+
+        {/* Score change row */}
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="text-center">
+            <p className="text-xs text-slate-400 mb-1">Before</p>
+            <ScoreBadge score={original.score} />
+          </div>
+          <div className="flex flex-col items-center">
+            <span className="text-2xl text-slate-300">→</span>
+            <ScoreDelta original={original.score} updated={updated.score} />
+          </div>
+          <div className="text-center">
+            <p className="text-xs text-slate-400 mb-1">After</p>
+            <ScoreBadge score={updated.score} />
+          </div>
+          <div className="ml-auto text-right">
+            <p className="text-sm font-semibold text-slate-700">{updated.recommendation}</p>
+            {delta === 0 && (
+              <p className="text-xs text-slate-400 mt-0.5">Score held — gaps weren't fully addressed yet</p>
+            )}
+          </div>
+        </div>
+
+        {/* Why the score changed */}
+        <div className="border-t border-brand-100 pt-4">
+          <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-2">Why the score changed</p>
+          <p className="text-sm text-slate-700 leading-relaxed">{updated.summary}</p>
+        </div>
+
+        {/* Gap-by-gap breakdown */}
+        {originalGaps.length > 0 && (
+          <div className="border-t border-brand-100 pt-4">
+            <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide mb-3">
+              Gap breakdown — {resolvedCount} of {originalGaps.length} resolved
+            </p>
+            <ul className="space-y-2">
+              {gapStatus.map((g, i) => (
+                <li key={i} className={`flex items-start gap-2.5 text-sm rounded-lg px-3 py-2 ${
+                  g.resolved ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-800'
+                }`}>
+                  <span className="flex-shrink-0 mt-0.5 font-bold">
+                    {g.resolved ? '✓' : '△'}
+                  </span>
+                  <span className={g.resolved ? 'line-through opacity-70' : ''}>
+                    {g.text}
+                  </span>
+                  <span className="ml-auto flex-shrink-0 text-xs font-medium">
+                    {g.resolved ? 'Resolved' : 'Remaining'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {remainingCount > 0 && (
+              <p className="text-xs text-slate-400 mt-2">
+                {remainingCount} gap{remainingCount !== 1 ? 's' : ''} still showing — keep chatting to address {remainingCount !== 1 ? 'them' : 'it'}.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Side-by-side columns */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Original */}
+        <div className="card border-slate-200 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold text-slate-600 text-sm uppercase tracking-wide">Original</h3>
+            <ScoreBadge score={original.score} />
+          </div>
+          <p className="text-xs text-slate-500 italic leading-relaxed">{original.recommendation}</p>
+          <div className="bg-slate-50 rounded-lg p-3 text-xs text-slate-600 leading-relaxed">{original.summary}</div>
+          <div>
+            <p className="text-xs font-semibold text-green-700 mb-1.5">Strengths</p>
+            <ul className="space-y-1">
+              {original.strengths?.map((s, i) => (
+                <li key={i} className="flex gap-1.5 text-xs text-slate-600">
+                  <span className="text-green-500 flex-shrink-0 mt-0.5">✓</span>{s}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-amber-700 mb-1.5">Gaps</p>
+            {original.gaps?.length > 0 ? (
+              <ul className="space-y-1">
+                {original.gaps.map((g, i) => (
+                  <li key={i} className="flex gap-1.5 text-xs text-slate-500">
+                    <span className="text-amber-400 flex-shrink-0 mt-0.5">△</span>{g}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-green-600">None identified.</p>
+            )}
+          </div>
+        </div>
+
+        {/* Updated */}
+        <div className="card border-brand-200 ring-1 ring-brand-200 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold text-brand-700 text-sm uppercase tracking-wide">After Gaps</h3>
+            <ScoreBadge score={updated.score} />
+          </div>
+          <p className="text-xs text-brand-600 italic leading-relaxed">{updated.recommendation}</p>
+          <div className="bg-brand-50 rounded-lg p-3 text-xs text-slate-700 leading-relaxed">{updated.summary}</div>
+          <div>
+            <p className="text-xs font-semibold text-green-700 mb-1.5">Strengths</p>
+            <ul className="space-y-1">
+              {updated.strengths?.map((s, i) => (
+                <li key={i} className="flex gap-1.5 text-xs text-slate-700">
+                  <span className="text-green-500 flex-shrink-0 mt-0.5">✓</span>{s}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-amber-700 mb-1.5">Remaining Gaps</p>
+            {updated.gaps?.length > 0 ? (
+              <ul className="space-y-1">
+                {updated.gaps.map((g, i) => (
+                  <li key={i} className="flex gap-1.5 text-xs text-slate-600">
+                    <span className="text-amber-400 flex-shrink-0 mt-0.5">△</span>{g}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-green-600 font-medium">All gaps resolved.</p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Profile update prompt */}
+      {showProfilePrompt && !profileUpdated && (
+        <div className="card bg-brand-50 border-brand-200 space-y-3">
+          <p className="text-sm font-semibold text-brand-800">Update your profile?</p>
+          <p className="text-sm text-brand-700">
+            Would you like to add the experience you shared to your professional profile so it's reflected in future evaluations?
+          </p>
+          <div className="flex gap-3">
+            <button onClick={() => onProfileChoice(true)} disabled={profileUpdateLoading} className="btn-primary text-sm">
+              {profileUpdateLoading ? 'Updating...' : 'Yes, update my profile'}
+            </button>
+            <button onClick={() => onProfileChoice(false)} disabled={profileUpdateLoading} className="btn-secondary text-sm">
+              No thanks
+            </button>
+          </div>
+        </div>
+      )}
+
+      {profileUpdated && (
+        <div className="bg-green-50 border border-green-200 text-green-700 rounded-lg px-4 py-3 text-sm">
+          Your profile has been updated with the additional experience you shared.
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AnalysisCard({ analysis, evalId, onAddressGaps, isUpdated }) {
   return (
     <div className={`card space-y-5 ${isUpdated ? 'ring-2 ring-brand-500' : ''}`}>
@@ -244,7 +450,7 @@ export default function JobMatch() {
   async function handleProfileChoice(updateProfile) {
     if (!updateProfile) {
       setShowProfilePrompt(false);
-      setGapMode(false);
+      // Keep comparison visible; update result so "Address Gaps" button reflects new score
       setResult(reEvalResult);
       refreshHistory();
       return;
@@ -258,7 +464,6 @@ export default function JobMatch() {
       });
       setProfileUpdated(true);
       setShowProfilePrompt(false);
-      setGapMode(false);
       setResult(reEvalResult);
       refreshHistory();
     } catch (err) {
@@ -283,7 +488,29 @@ export default function JobMatch() {
     <div className="min-h-screen bg-slate-50">
       <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
         <h1 className="text-lg font-bold text-brand-700">Job Match Evaluator</h1>
-        <button onClick={() => navigate('/dashboard')} className="btn-secondary text-sm">Back to Dashboard</button>
+        <div className="flex items-center gap-2">
+          {(result || gapMode) && (
+            <button
+              onClick={() => {
+                setForm({ jobDescription: '', jobTitle: '', company: '' });
+                setResult(null);
+                setCurrentEvalId(null);
+                setGapMode(false);
+                setReEvalResult(null);
+                setShowProfilePrompt(false);
+                setProfileUpdated(false);
+                setGapConversation([]);
+                setFormError('');
+                setGapError('');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="btn-primary text-sm"
+            >
+              + Evaluate a New Job
+            </button>
+          )}
+          <button onClick={() => navigate('/dashboard')} className="btn-secondary text-sm">Back to Dashboard</button>
+        </div>
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-8 space-y-6">
@@ -348,8 +575,8 @@ export default function JobMatch() {
               </button>
             </div>
 
-            {/* Original gaps reminder */}
-            {result?.gaps?.length > 0 && (
+            {/* Original gaps reminder — hide once comparison is shown */}
+            {!reEvalResult && result?.gaps?.length > 0 && (
               <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
                 <p className="text-xs font-semibold text-amber-700 mb-1">Gaps being addressed:</p>
                 <ul className="space-y-0.5">
@@ -360,8 +587,16 @@ export default function JobMatch() {
               </div>
             )}
 
-            {/* Chat messages */}
-            <div className="bg-slate-50 rounded-xl p-4 min-h-48 max-h-96 overflow-y-auto space-y-3">
+            {/* Chat messages — collapse once comparison is ready */}
+            {reEvalResult ? (
+              <button
+                className="text-xs text-slate-400 hover:text-slate-600 underline"
+                onClick={() => setReEvalResult(null)}
+              >
+                ← Back to gap conversation
+              </button>
+            ) : null}
+            <div className={`bg-slate-50 rounded-xl p-4 min-h-48 max-h-96 overflow-y-auto space-y-3 ${reEvalResult ? 'hidden' : ''}`}>
               {gapStarting && (
                 <div className="text-center text-slate-400 text-sm mt-8">Starting gap session...</div>
               )}
@@ -394,38 +629,19 @@ export default function JobMatch() {
               <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2 text-sm">{gapError}</div>
             )}
 
-            {/* Re-evaluation result + profile prompt */}
-            {reEvalResult && (
-              <div className="space-y-4">
-                <AnalysisCard analysis={reEvalResult} isUpdated />
-                {showProfilePrompt && (
-                  <div className="bg-brand-50 border border-brand-200 rounded-xl px-5 py-4">
-                    <p className="text-sm font-semibold text-brand-800 mb-1">Update your profile?</p>
-                    <p className="text-sm text-brand-700 mb-4">
-                      Would you like to add the experience you just shared to your professional profile so it's reflected in future evaluations?
-                    </p>
-                    <div className="flex gap-3">
-                      <button
-                        onClick={() => handleProfileChoice(true)}
-                        disabled={profileUpdateLoading}
-                        className="btn-primary text-sm"
-                      >
-                        {profileUpdateLoading ? 'Updating...' : 'Yes, update my profile'}
-                      </button>
-                      <button
-                        onClick={() => handleProfileChoice(false)}
-                        disabled={profileUpdateLoading}
-                        className="btn-secondary text-sm"
-                      >
-                        No thanks
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
+            {/* Comparison view — replaces chat once re-eval is done */}
+            {reEvalResult && result && (
+              <ComparisonView
+                original={result}
+                updated={reEvalResult}
+                onProfileChoice={handleProfileChoice}
+                profileUpdateLoading={profileUpdateLoading}
+                showProfilePrompt={showProfilePrompt}
+                profileUpdated={profileUpdated}
+              />
             )}
 
-            {/* Gap chat input */}
+            {/* Gap chat input — hidden after re-evaluation */}
             {!reEvalResult && (
               <div className="space-y-3">
                 <form onSubmit={sendGapMessage} className="flex gap-2 items-end">
